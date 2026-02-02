@@ -227,8 +227,8 @@ export async function uploadCommand(
     const payload = {
       buildlog,
       visibility: options.public ? 'public' : 'private',
-      name: options.name || buildlog.project.name,
-      description: options.description || buildlog.project.description,
+      name: options.name || buildlog.metadata.title,
+      description: options.description || buildlog.metadata.description,
     };
 
     // Attempt upload
@@ -238,15 +238,13 @@ export async function uploadCommand(
     console.log();
 
     header('📤 Upload Summary');
-    keyValue('Project', buildlog.project.name);
+    keyValue('Title', buildlog.metadata.title);
     keyValue('Visibility', options.public ? 'Public' : 'Private');
-    keyValue('Sessions', buildlog.sessions.length.toString());
+    keyValue('Format', buildlog.format);
+    keyValue('Steps', buildlog.steps.length.toString());
 
-    const totalEntries = buildlog.sessions.reduce(
-      (sum, session) => sum + session.entries.length,
-      0
-    );
-    keyValue('Entries', totalEntries.toString());
+    const promptCount = buildlog.steps.filter(s => s.type === 'prompt').length;
+    keyValue('Prompts', promptCount.toString());
 
     console.log();
     success(`View at: ${colors.highlight(result.url)}`);

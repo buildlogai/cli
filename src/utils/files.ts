@@ -1,19 +1,19 @@
 import fs from 'fs/promises';
 import path from 'path';
 import os from 'os';
-import { Buildlog, BuildlogSchema } from '../types/index.js';
+import { BuildlogFile, BuildlogFileSchema } from '../types/index.js';
 
 // ============================================================================
 // File Operations
 // ============================================================================
 
-export async function readBuildlog(filePath: string): Promise<Buildlog> {
+export async function readBuildlog(filePath: string): Promise<BuildlogFile> {
   const absolutePath = path.resolve(filePath);
 
   try {
     const content = await fs.readFile(absolutePath, 'utf-8');
     const data = JSON.parse(content);
-    const result = BuildlogSchema.safeParse(data);
+    const result = BuildlogFileSchema.safeParse(data);
 
     if (!result.success) {
       throw new Error(`Invalid buildlog format: ${result.error.message}`);
@@ -28,7 +28,7 @@ export async function readBuildlog(filePath: string): Promise<Buildlog> {
   }
 }
 
-export async function writeBuildlog(filePath: string, buildlog: Buildlog): Promise<void> {
+export async function writeBuildlog(filePath: string, buildlog: BuildlogFile): Promise<void> {
   const absolutePath = path.resolve(filePath);
   const content = JSON.stringify(buildlog, null, 2);
   await fs.writeFile(absolutePath, content, 'utf-8');
@@ -41,6 +41,11 @@ export async function fileExists(filePath: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export async function getFileSize(filePath: string): Promise<number> {
+  const stats = await fs.stat(filePath);
+  return stats.size;
 }
 
 // ============================================================================
@@ -130,9 +135,10 @@ export async function isAuthenticated(): Promise<boolean> {
 // Path Utilities
 // ============================================================================
 
-export function getDefaultOutputPath(inputPath: string, extension: string): string {
+export function getDefaultOutputPath(inputPath: string, extension: string, suffix?: string): string {
   const parsed = path.parse(inputPath);
-  return path.join(parsed.dir, `${parsed.name}.${extension}`);
+  const baseName = suffix ? `${parsed.name}${suffix}` : parsed.name;
+  return path.join(parsed.dir, `${baseName}.${extension}`);
 }
 
 export function ensureExtension(filePath: string, extension: string): string {

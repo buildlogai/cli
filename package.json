@@ -1,7 +1,7 @@
 {
   "name": "@buildlog/cli",
-  "version": "1.0.0",
-  "description": "CLI tool for creating, validating, exporting, and uploading .buildlog files",
+  "version": "2.0.0",
+  "description": "CLI tool for creating, validating, converting, and uploading AI workflow buildlogs",
   "main": "dist/index.js",
   "bin": {
     "buildlog": "./dist/index.js"
@@ -16,8 +16,9 @@
   "keywords": [
     "buildlog",
     "cli",
+    "ai-workflow",
+    "prompt-engineering",
     "developer-tools",
-    "documentation",
     "terminal"
   ],
   "author": "",
@@ -26,8 +27,9 @@
     "type": "git",
     "url": "https://github.com/buildlog/cli.git"
   },
-  "homepage": "https://buildlog.ai",
+  "homepage": "https://buildlog.dev",
   "dependencies": {
+    "@buildlog/types": "^2.0.0",
     "chalk": "^5.3.0",
     "commander": "^12.1.0",
     "inquirer": "^9.2.23",

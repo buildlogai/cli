@@ -1,4 +1,4 @@
-import { readBuildlog } from '../utils/files.js';
+import { readBuildlog, getFileSize } from '../utils/files.js';
 import {
   colors,
   error,
@@ -12,12 +12,11 @@ import {
   relativeTime,
   spinner,
 } from '../utils/ui.js';
-import { ENTRY_TYPE_ICONS, type EntryType } from '../types/index.js';
+import { STEP_TYPE_ICONS, estimateSize, formatBytes, type StepType, type BuildlogFile } from '../types/index.js';
 
 interface InfoOptions {
   json?: boolean;
-  sessions?: boolean;
-  entries?: boolean;
+  steps?: boolean;
 }
 
 export async function infoCommand(filePath: string, options: InfoOptions): Promise<void> {
@@ -26,114 +25,107 @@ export async function infoCommand(filePath: string, options: InfoOptions): Promi
 
   try {
     const buildlog = await readBuildlog(filePath);
+    const fileSize = await getFileSize(filePath);
     spin.stop();
 
     if (options.json) {
       // Output as JSON for programmatic use
       const stats = computeStats(buildlog);
-      console.log(JSON.stringify(stats, null, 2));
+      console.log(JSON.stringify({ ...stats, fileSize }, null, 2));
       return;
     }
 
     // Formatted output
-    header(`📋 ${buildlog.project.name}`);
+    header(`📋 ${buildlog.metadata.title}`);
 
-    // Project Info
-    subheader('Project');
-    keyValue('Name', buildlog.project.name);
-    if (buildlog.project.description) {
-      keyValue('Description', buildlog.project.description);
-    }
-    if (buildlog.project.version) {
-      keyValue('Version', buildlog.project.version);
-    }
-    if (buildlog.project.techStack && buildlog.project.techStack.length > 0) {
-      keyValue('Tech Stack', buildlog.project.techStack.join(', '));
-    }
-    if (buildlog.project.repository) {
-      keyValue('Repository', buildlog.project.repository.url);
-    }
+    // Basic Info
+    subheader('Overview');
+    keyValue('Format', `${buildlog.format} (v${buildlog.version})`);
+    keyValue('Size', `${formatBytes(fileSize)} (${estimateSize(buildlog)})`);
+    keyValue('Replicable', buildlog.metadata.replicable ? '✓ yes' : '✗ no');
 
     // Author Info
-    subheader('Author');
-    keyValue('Name', buildlog.author.name);
-    if (buildlog.author.email) {
-      keyValue('Email', buildlog.author.email);
-    }
-    if (buildlog.author.url) {
-      keyValue('URL', buildlog.author.url);
+    if (buildlog.metadata.author) {
+      console.log();
+      if (buildlog.metadata.author.username) {
+        keyValue('Author', `@${buildlog.metadata.author.username}`);
+      } else if (buildlog.metadata.author.name) {
+        keyValue('Author', buildlog.metadata.author.name);
+      }
     }
 
-    // Meta Info
-    subheader('Metadata');
-    keyValue('Schema Version', buildlog.meta.version);
-    keyValue('Created', `${formatDate(buildlog.meta.createdAt)} (${relativeTime(buildlog.meta.createdAt)})`);
-    keyValue('Updated', `${formatDate(buildlog.meta.updatedAt)} (${relativeTime(buildlog.meta.updatedAt)})`);
-    if (buildlog.meta.generator) {
-      keyValue('Generator', buildlog.meta.generator);
+    // Session Info
+    subheader('Session');
+    keyValue('Duration', formatDuration(buildlog.metadata.durationSeconds));
+    keyValue('Created', `${formatDate(buildlog.metadata.createdAt)} (${relativeTime(buildlog.metadata.createdAt)})`);
+    keyValue('Editor', buildlog.metadata.editor);
+    keyValue('AI', buildlog.metadata.aiProvider + (buildlog.metadata.model ? ` (${buildlog.metadata.model})` : ''));
+    
+    if (buildlog.metadata.framework) {
+      keyValue('Framework', buildlog.metadata.framework);
+    }
+    if (buildlog.metadata.language) {
+      keyValue('Language', buildlog.metadata.language);
     }
 
     // Statistics
     const stats = computeStats(buildlog);
-    subheader('Statistics');
-    stat('Sessions', stats.sessionCount, '📁');
-    stat('Total Entries', stats.totalEntries, '📝');
-    stat('Total Duration', formatDuration(stats.totalDuration), '⏱️');
-
-    if (stats.totalCodeBlocks > 0) {
-      stat('Code Blocks', stats.totalCodeBlocks, '💻');
-    }
-    if (stats.totalTerminalBlocks > 0) {
-      stat('Terminal Commands', stats.totalTerminalBlocks, '⌨️');
-    }
-    if (stats.totalLinks > 0) {
-      stat('Links', stats.totalLinks, '🔗');
+    subheader('Steps');
+    stat('Prompts', stats.promptCount, '💬');
+    stat('Actions', stats.actionCount, '⚡');
+    stat('Terminal', stats.terminalCount, '🖥️');
+    stat('Notes', stats.noteCount, '📝');
+    stat('Checkpoints', stats.checkpointCount, '🚩');
+    if (stats.errorCount > 0) {
+      stat('Errors', stats.errorCount, '❌');
     }
 
-    // Entry Types Breakdown
-    if (Object.keys(stats.entryTypeCounts).length > 0) {
-      subheader('Entry Types');
-      Object.entries(stats.entryTypeCounts)
-        .sort(([, a], [, b]) => b - a)
-        .forEach(([type, count]) => {
-          const icon = ENTRY_TYPE_ICONS[type as EntryType] || '•';
-          stat(type, count, icon);
-        });
-    }
+    // Outcome
+    subheader('Outcome');
+    const statusIcon = buildlog.outcome.status === 'success' ? '✓' : 
+                       buildlog.outcome.status === 'partial' ? '~' : 
+                       buildlog.outcome.status === 'failure' ? '✗' : '?';
+    keyValue('Status', `${statusIcon} ${buildlog.outcome.status}`);
+    keyValue('Summary', buildlog.outcome.summary);
+    keyValue('Files', `+${buildlog.outcome.filesCreated} created, ~${buildlog.outcome.filesModified} modified`);
+    keyValue('Can Replicate', buildlog.outcome.canReplicate ? '✓ yes' : '✗ no');
 
     // Tags
-    if (stats.allTags.length > 0) {
+    if (buildlog.metadata.tags && buildlog.metadata.tags.length > 0) {
       subheader('Tags');
-      console.log(`  ${stats.allTags.map((t) => colors.primary(`#${t}`)).join('  ')}`);
+      console.log(`  ${buildlog.metadata.tags.map((t) => colors.primary(`#${t}`)).join('  ')}`);
     }
 
-    // Sessions Summary
-    if (options.sessions || options.entries) {
-      subheader('Sessions');
-      buildlog.sessions.forEach((session, index) => {
-        console.log();
-        console.log(
-          `  ${colors.highlight(`[${index + 1}]`)} ${colors.primary.bold(session.title || 'Untitled Session')}`
-        );
-        console.log(`      ${colors.muted('ID:')} ${session.id}`);
-        console.log(`      ${colors.muted('Started:')} ${formatDate(session.startTime)}`);
-        if (session.endTime) {
-          console.log(`      ${colors.muted('Ended:')} ${formatDate(session.endTime)}`);
+    // Steps detail
+    if (options.steps && buildlog.steps.length > 0) {
+      subheader('Step Timeline');
+      buildlog.steps.forEach((step, index) => {
+        const icon = STEP_TYPE_ICONS[step.type] || '•';
+        const timestamp = formatDuration(step.timestamp);
+        let summary = '';
+        
+        switch (step.type) {
+          case 'prompt':
+            summary = step.content.slice(0, 60) + (step.content.length > 60 ? '...' : '');
+            break;
+          case 'action':
+            summary = step.summary;
+            break;
+          case 'terminal':
+            summary = step.command.slice(0, 50) + (step.command.length > 50 ? '...' : '');
+            break;
+          case 'note':
+            summary = step.content.slice(0, 60) + (step.content.length > 60 ? '...' : '');
+            break;
+          case 'checkpoint':
+            summary = step.name;
+            break;
+          case 'error':
+            summary = step.message.slice(0, 50) + (step.message.length > 50 ? '...' : '');
+            break;
         }
-        console.log(`      ${colors.muted('Entries:')} ${session.entries.length}`);
-
-        if (options.entries && session.entries.length > 0) {
-          console.log();
-          session.entries.forEach((entry, entryIndex) => {
-            const icon = ENTRY_TYPE_ICONS[entry.type] || '•';
-            const title = entry.title || entry.content.slice(0, 50) + (entry.content.length > 50 ? '...' : '');
-            console.log(`        ${colors.muted(`${entryIndex + 1}.`)} ${icon} ${title}`);
-          });
-        }
-
-        if (index < buildlog.sessions.length - 1) {
-          divider();
-        }
+        
+        console.log(`  ${colors.muted(timestamp.padStart(6))} ${icon} ${summary}`);
       });
     }
 
@@ -146,64 +138,48 @@ export async function infoCommand(filePath: string, options: InfoOptions): Promi
 }
 
 interface BuildlogStats {
-  sessionCount: number;
-  totalEntries: number;
-  totalDuration: number;
-  totalCodeBlocks: number;
-  totalTerminalBlocks: number;
-  totalLinks: number;
-  entryTypeCounts: Record<string, number>;
-  allTags: string[];
+  stepCount: number;
+  promptCount: number;
+  actionCount: number;
+  terminalCount: number;
+  noteCount: number;
+  checkpointCount: number;
+  errorCount: number;
 }
 
-function computeStats(buildlog: import('../types/index.js').Buildlog): BuildlogStats {
-  const entryTypeCounts: Record<string, number> = {};
-  const tagsSet = new Set<string>();
-  let totalEntries = 0;
-  let totalDuration = 0;
-  let totalCodeBlocks = 0;
-  let totalTerminalBlocks = 0;
-  let totalLinks = 0;
-
-  buildlog.sessions.forEach((session) => {
-    if (session.tags) {
-      session.tags.forEach((tag) => tagsSet.add(tag));
-    }
-
-    session.entries.forEach((entry) => {
-      totalEntries++;
-      entryTypeCounts[entry.type] = (entryTypeCounts[entry.type] || 0) + 1;
-
-      if (entry.duration) {
-        totalDuration += entry.duration;
-      }
-
-      if (entry.code) {
-        totalCodeBlocks += entry.code.length;
-      }
-
-      if (entry.terminal) {
-        totalTerminalBlocks += entry.terminal.length;
-      }
-
-      if (entry.links) {
-        totalLinks += entry.links.length;
-      }
-
-      if (entry.tags) {
-        entry.tags.forEach((tag) => tagsSet.add(tag));
-      }
-    });
-  });
-
-  return {
-    sessionCount: buildlog.sessions.length,
-    totalEntries,
-    totalDuration,
-    totalCodeBlocks,
-    totalTerminalBlocks,
-    totalLinks,
-    entryTypeCounts,
-    allTags: Array.from(tagsSet).sort(),
+function computeStats(buildlog: BuildlogFile): BuildlogStats {
+  const stats: BuildlogStats = {
+    stepCount: buildlog.steps.length,
+    promptCount: 0,
+    actionCount: 0,
+    terminalCount: 0,
+    noteCount: 0,
+    checkpointCount: 0,
+    errorCount: 0,
   };
+
+  for (const step of buildlog.steps) {
+    switch (step.type) {
+      case 'prompt':
+        stats.promptCount++;
+        break;
+      case 'action':
+        stats.actionCount++;
+        break;
+      case 'terminal':
+        stats.terminalCount++;
+        break;
+      case 'note':
+        stats.noteCount++;
+        break;
+      case 'checkpoint':
+        stats.checkpointCount++;
+        break;
+      case 'error':
+        stats.errorCount++;
+        break;
+    }
+  }
+
+  return stats;
 }

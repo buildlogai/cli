@@ -1,153 +1,175 @@
+/**
+ * CLI Types - Re-exports from @buildlog/types with CLI-specific additions
+ * 
+ * This file wraps the core types package and adds CLI-specific helpers.
+ * In a published version, these would come from @buildlog/types directly.
+ */
+
 import { z } from 'zod';
 
-// ============================================================================
-// Base Types
-// ============================================================================
+// =============================================================================
+// CORE TYPES (mirrors @buildlog/types v2)
+// =============================================================================
 
-export const TimestampSchema = z.string().datetime();
+export const BuildlogFormatSchema = z.enum(["slim", "full"]);
 
-export const AuthorSchema = z.object({
-  name: z.string().min(1),
-  email: z.string().email().optional(),
-  url: z.string().url().optional(),
-  avatar: z.string().url().optional(),
-});
-
-export const RepositorySchema = z.object({
-  url: z.string().url(),
-  branch: z.string().optional(),
-  commit: z.string().optional(),
-});
-
-// ============================================================================
-// Entry Types
-// ============================================================================
-
-export const EntryTypeSchema = z.enum([
-  'thought',
-  'decision',
-  'code',
-  'terminal',
-  'error',
-  'fix',
-  'milestone',
-  'note',
-  'question',
-  'answer',
-  'research',
-  'debug',
-  'refactor',
-  'test',
-  'deploy',
+export const EditorTypeSchema = z.enum([
+  "cursor", "vscode", "windsurf", "zed", "neovim", "jetbrains", "openclaw", "other"
 ]);
 
-export const CodeBlockSchema = z.object({
-  language: z.string(),
-  code: z.string(),
-  filename: z.string().optional(),
-  startLine: z.number().int().positive().optional(),
-  endLine: z.number().int().positive().optional(),
-  diff: z.boolean().optional(),
+export const AIProviderSchema = z.enum([
+  "claude", "gpt", "copilot", "gemini", "other"
+]);
+
+export const NoteCategorySchema = z.enum([
+  "explanation", "tip", "warning", "decision", "todo"
+]);
+
+export const TerminalOutcomeSchema = z.enum([
+  "success", "failure", "partial"
+]);
+
+export const OutcomeStatusSchema = z.enum([
+  "success", "partial", "failure", "abandoned"
+]);
+
+export const BuildlogAuthorSchema = z.object({
+  name: z.string().optional(),
+  username: z.string().optional(),
+  url: z.string().url().optional(),
 });
 
-export const TerminalBlockSchema = z.object({
-  command: z.string(),
+// Step Schemas
+const BaseStepSchema = z.object({
+  id: z.string().uuid().optional(), // Auto-generated if not provided
+  timestamp: z.number().nonnegative(),
+  sequence: z.number().int().nonnegative().optional(), // Auto-assigned if not provided
+});
+
+export const PromptStepSchema = BaseStepSchema.extend({
+  type: z.literal("prompt"),
+  content: z.string().min(1),
+  context: z.array(z.string()).optional(),
+  intent: z.string().optional(),
+  response: z.string().optional(), // Only in 'full' format
+});
+
+export const ActionStepSchema = BaseStepSchema.extend({
+  type: z.literal("action"),
+  summary: z.string().min(1),
+  files: z.array(z.string()).optional(), // Shorthand for all affected files
+  filesCreated: z.array(z.string()).optional(),
+  filesModified: z.array(z.string()).optional(),
+  filesDeleted: z.array(z.string()).optional(),
+  packagesAdded: z.array(z.string()).optional(),
+  packagesRemoved: z.array(z.string()).optional(),
+  approach: z.string().optional(),
+  aiResponse: z.string().optional(),
+  diff: z.string().optional(), // Single diff string (shorthand)
+  diffs: z.record(z.string()).optional(), // Per-file diffs
+});
+
+export const TerminalStepSchema = BaseStepSchema.extend({
+  type: z.literal("terminal"),
+  command: z.string().min(1),
+  outcome: TerminalOutcomeSchema,
+  summary: z.string().optional(),
   output: z.string().optional(),
   exitCode: z.number().int().optional(),
-  cwd: z.string().optional(),
 });
 
-export const LinkSchema = z.object({
-  url: z.string().url(),
-  title: z.string().optional(),
-  description: z.string().optional(),
+export const NoteStepSchema = BaseStepSchema.extend({
+  type: z.literal("note"),
+  content: z.string().min(1),
+  category: NoteCategorySchema.optional(),
 });
 
-export const FileReferenceSchema = z.object({
-  path: z.string(),
-  startLine: z.number().int().positive().optional(),
-  endLine: z.number().int().positive().optional(),
-  language: z.string().optional(),
-});
-
-export const EntrySchema = z.object({
-  id: z.string().uuid(),
-  timestamp: TimestampSchema,
-  type: EntryTypeSchema,
-  title: z.string().optional(),
-  content: z.string(),
-  code: z.array(CodeBlockSchema).optional(),
-  terminal: z.array(TerminalBlockSchema).optional(),
-  links: z.array(LinkSchema).optional(),
-  files: z.array(FileReferenceSchema).optional(),
-  tags: z.array(z.string()).optional(),
-  duration: z.number().int().nonnegative().optional(), // seconds
-  metadata: z.record(z.unknown()).optional(),
-});
-
-// ============================================================================
-// Session Schema
-// ============================================================================
-
-export const SessionSchema = z.object({
-  id: z.string().uuid(),
-  startTime: TimestampSchema,
-  endTime: TimestampSchema.optional(),
-  title: z.string().optional(),
-  description: z.string().optional(),
-  entries: z.array(EntrySchema),
-  tags: z.array(z.string()).optional(),
-});
-
-// ============================================================================
-// Buildlog Schema
-// ============================================================================
-
-export const BuildlogMetaSchema = z.object({
-  version: z.string().regex(/^\d+\.\d+\.\d+$/),
-  createdAt: TimestampSchema,
-  updatedAt: TimestampSchema,
-  generator: z.string().optional(),
-});
-
-export const ProjectSchema = z.object({
+export const CheckpointStepSchema = BaseStepSchema.extend({
+  type: z.literal("checkpoint"),
   name: z.string().min(1),
-  description: z.string().optional(),
-  version: z.string().optional(),
-  repository: RepositorySchema.optional(),
-  tags: z.array(z.string()).optional(),
-  techStack: z.array(z.string()).optional(),
+  summary: z.string().optional(),
+  description: z.string().optional(), // Alias for summary
 });
 
-export const BuildlogSchema = z.object({
-  $schema: z.string().url().optional(),
-  meta: BuildlogMetaSchema,
-  project: ProjectSchema,
-  author: AuthorSchema,
-  sessions: z.array(SessionSchema),
+export const ErrorStepSchema = BaseStepSchema.extend({
+  type: z.literal("error"),
+  message: z.string().min(1),
+  stack: z.string().optional(),
+  resolution: z.string().optional(),
+  resolved: z.boolean(),
 });
 
-// ============================================================================
-// Type Exports
-// ============================================================================
+export const BuildlogStepSchema = z.discriminatedUnion("type", [
+  PromptStepSchema,
+  ActionStepSchema,
+  TerminalStepSchema,
+  NoteStepSchema,
+  CheckpointStepSchema,
+  ErrorStepSchema,
+]);
 
-export type Timestamp = z.infer<typeof TimestampSchema>;
-export type Author = z.infer<typeof AuthorSchema>;
-export type Repository = z.infer<typeof RepositorySchema>;
-export type EntryType = z.infer<typeof EntryTypeSchema>;
-export type CodeBlock = z.infer<typeof CodeBlockSchema>;
-export type TerminalBlock = z.infer<typeof TerminalBlockSchema>;
-export type Link = z.infer<typeof LinkSchema>;
-export type FileReference = z.infer<typeof FileReferenceSchema>;
-export type Entry = z.infer<typeof EntrySchema>;
-export type Session = z.infer<typeof SessionSchema>;
-export type BuildlogMeta = z.infer<typeof BuildlogMetaSchema>;
-export type Project = z.infer<typeof ProjectSchema>;
-export type Buildlog = z.infer<typeof BuildlogSchema>;
+export const BuildlogMetadataSchema = z.object({
+  id: z.string().uuid().optional(), // Auto-generated if not provided
+  title: z.string().min(1).max(200),
+  description: z.string().max(2000).optional(),
+  author: BuildlogAuthorSchema.optional(),
+  createdAt: z.string().datetime(),
+  durationSeconds: z.number().int().nonnegative(),
+  editor: EditorTypeSchema,
+  aiProvider: AIProviderSchema,
+  model: z.string().optional(),
+  language: z.string().optional(),
+  framework: z.string().optional(),
+  tags: z.array(z.string().max(50)).max(20).optional(),
+  replicable: z.boolean(),
+  dependencies: z.array(z.string()).optional(),
+});
 
-// ============================================================================
-// Validation Helpers
-// ============================================================================
+export const BuildlogOutcomeSchema = z.object({
+  status: OutcomeStatusSchema,
+  summary: z.string().min(1),
+  filesCreated: z.number().int().nonnegative(),
+  filesModified: z.number().int().nonnegative(),
+  canReplicate: z.boolean(),
+  replicationNotes: z.string().optional(),
+});
+
+export const BuildlogFileSchema = z.object({
+  version: z.literal("2.0.0"),
+  format: BuildlogFormatSchema,
+  metadata: BuildlogMetadataSchema,
+  steps: z.array(BuildlogStepSchema),
+  outcome: BuildlogOutcomeSchema,
+});
+
+// =============================================================================
+// TYPE EXPORTS
+// =============================================================================
+
+export type BuildlogFormat = z.infer<typeof BuildlogFormatSchema>;
+export type EditorType = z.infer<typeof EditorTypeSchema>;
+export type AIProvider = z.infer<typeof AIProviderSchema>;
+export type NoteCategory = z.infer<typeof NoteCategorySchema>;
+export type TerminalOutcome = z.infer<typeof TerminalOutcomeSchema>;
+export type OutcomeStatus = z.infer<typeof OutcomeStatusSchema>;
+export type BuildlogAuthor = z.infer<typeof BuildlogAuthorSchema>;
+export type PromptStep = z.infer<typeof PromptStepSchema>;
+export type ActionStep = z.infer<typeof ActionStepSchema>;
+export type TerminalStep = z.infer<typeof TerminalStepSchema>;
+export type NoteStep = z.infer<typeof NoteStepSchema>;
+export type CheckpointStep = z.infer<typeof CheckpointStepSchema>;
+export type ErrorStep = z.infer<typeof ErrorStepSchema>;
+export type BuildlogStep = z.infer<typeof BuildlogStepSchema>;
+export type BuildlogMetadata = z.infer<typeof BuildlogMetadataSchema>;
+export type BuildlogOutcome = z.infer<typeof BuildlogOutcomeSchema>;
+export type BuildlogFile = z.infer<typeof BuildlogFileSchema>;
+
+// Legacy alias
+export type Buildlog = BuildlogFile;
+
+// =============================================================================
+// VALIDATION
+// =============================================================================
 
 export interface ValidationResult {
   valid: boolean;
@@ -168,7 +190,7 @@ export interface ValidationWarning {
 }
 
 export function validateBuildlog(data: unknown): ValidationResult {
-  const result = BuildlogSchema.safeParse(data);
+  const result = BuildlogFileSchema.safeParse(data);
 
   if (result.success) {
     const warnings = checkWarnings(result.data);
@@ -184,77 +206,142 @@ export function validateBuildlog(data: unknown): ValidationResult {
   return { valid: false, errors, warnings: [] };
 }
 
-function checkWarnings(buildlog: Buildlog): ValidationWarning[] {
+function checkWarnings(buildlog: BuildlogFile): ValidationWarning[] {
   const warnings: ValidationWarning[] = [];
 
-  // Check for empty sessions
-  if (buildlog.sessions.length === 0) {
+  // Check for empty steps
+  if (buildlog.steps.length === 0) {
     warnings.push({
-      path: 'sessions',
-      message: 'No sessions found in buildlog',
-      suggestion: 'Add at least one session with entries',
+      path: 'steps',
+      message: 'No steps found in buildlog',
+      suggestion: 'Add at least one prompt step',
     });
   }
 
-  // Check for sessions with no entries
-  buildlog.sessions.forEach((session, index) => {
-    if (session.entries.length === 0) {
+  // Check for no prompts (prompts are the artifact!)
+  const promptCount = buildlog.steps.filter(s => s.type === 'prompt').length;
+  if (promptCount === 0) {
+    warnings.push({
+      path: 'steps',
+      message: 'No prompts found - prompts are the primary artifact',
+      suggestion: 'Capture your AI prompts to make this buildlog useful',
+    });
+  }
+
+  // Check for missing description
+  if (!buildlog.metadata.description) {
+    warnings.push({
+      path: 'metadata.description',
+      message: 'Description is missing',
+      suggestion: 'Add a description to help others understand this workflow',
+    });
+  }
+
+  // Check slim format size
+  if (buildlog.format === 'slim') {
+    const jsonSize = JSON.stringify(buildlog).length;
+    if (jsonSize > 100 * 1024) {
       warnings.push({
-        path: `sessions[${index}].entries`,
-        message: `Session "${session.title || session.id}" has no entries`,
-        suggestion: 'Add entries to document your work',
+        path: 'format',
+        message: `Slim buildlog is ${formatBytes(jsonSize)}, exceeding 100KB recommendation`,
+        suggestion: 'Remove full diffs/responses or switch to full format',
       });
     }
-  });
-
-  // Check for missing project description
-  if (!buildlog.project.description) {
-    warnings.push({
-      path: 'project.description',
-      message: 'Project description is missing',
-      suggestion: 'Add a description to help others understand your project',
-    });
   }
 
   return warnings;
 }
 
-// ============================================================================
-// Entry Type Helpers
-// ============================================================================
+// =============================================================================
+// STEP ICONS & LABELS
+// =============================================================================
 
-export const ENTRY_TYPE_ICONS: Record<EntryType, string> = {
-  thought: '💭',
-  decision: '🎯',
-  code: '💻',
-  terminal: '⌨️',
-  error: '❌',
-  fix: '🔧',
-  milestone: '🏆',
+export type StepType = BuildlogStep['type'];
+
+export const STEP_TYPE_ICONS: Record<StepType, string> = {
+  prompt: '💬',
+  action: '⚡',
+  terminal: '🖥️',
   note: '📝',
-  question: '❓',
-  answer: '💡',
-  research: '🔍',
-  debug: '🐛',
-  refactor: '♻️',
-  test: '🧪',
-  deploy: '🚀',
+  checkpoint: '🚩',
+  error: '❌',
 };
 
-export const ENTRY_TYPE_COLORS: Record<EntryType, string> = {
-  thought: '#9B59B6',
-  decision: '#E74C3C',
-  code: '#3498DB',
-  terminal: '#1ABC9C',
-  error: '#E74C3C',
-  fix: '#27AE60',
-  milestone: '#F39C12',
-  note: '#95A5A6',
-  question: '#9B59B6',
-  answer: '#27AE60',
-  research: '#3498DB',
-  debug: '#E67E22',
-  refactor: '#1ABC9C',
-  test: '#9B59B6',
-  deploy: '#27AE60',
+export const STEP_TYPE_LABELS: Record<StepType, string> = {
+  prompt: 'Prompt',
+  action: 'Action',
+  terminal: 'Terminal',
+  note: 'Note',
+  checkpoint: 'Checkpoint',
+  error: 'Error',
 };
+
+// =============================================================================
+// UTILITIES
+// =============================================================================
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function estimateSize(buildlog: BuildlogFile): 'tiny' | 'small' | 'medium' | 'large' {
+  const jsonSize = JSON.stringify(buildlog).length;
+  if (jsonSize < 10 * 1024) return 'tiny';
+  if (jsonSize < 50 * 1024) return 'small';
+  if (jsonSize < 500 * 1024) return 'medium';
+  return 'large';
+}
+
+// Legacy compatibility - old CLI used EntryType
+export type EntryType = StepType;
+export const ENTRY_TYPE_ICONS = STEP_TYPE_ICONS;
+
+// =============================================================================
+// CONSTANTS
+// =============================================================================
+
+export const BUILDLOG_VERSION = "2.0.0";
+export const DEFAULT_FORMAT: BuildlogFormat = "slim";
+export const MAX_SLIM_SIZE_BYTES = 100 * 1024; // 100KB
+
+// =============================================================================
+// FORMAT CONVERSION
+// =============================================================================
+
+/**
+ * Convert a buildlog to slim format by stripping verbose data
+ */
+export function toSlim(buildlog: BuildlogFile): BuildlogFile {
+  if (buildlog.format === 'slim') {
+    return buildlog;
+  }
+
+  return {
+    ...buildlog,
+    format: 'slim',
+    steps: buildlog.steps.map((step) => {
+      switch (step.type) {
+        case 'action':
+          // Strip diffs and aiResponse in slim format
+          const { diffs, aiResponse, ...slimAction } = step;
+          return slimAction;
+        case 'terminal':
+          // Strip output in slim format
+          const { output, ...slimTerminal } = step;
+          return slimTerminal;
+        default:
+          return step;
+      }
+    }),
+  };
+}
+
+/**
+ * Check if a buildlog is replicable (has prompts)
+ */
+export function isReplicable(buildlog: BuildlogFile): boolean {
+  return buildlog.steps.some(s => s.type === 'prompt');
+}
+

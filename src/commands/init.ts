@@ -15,7 +15,7 @@ import {
   readConfig,
   ensureExtension,
 } from '../utils/files.js';
-import type { Buildlog, Author, Project, Session } from '../types/index.js';
+import type { BuildlogFile, BuildlogAuthor } from '../types/index.js';
 
 interface InitOptions {
   yes?: boolean;
@@ -29,14 +29,14 @@ export async function initCommand(options: InitOptions): Promise<void> {
   const config = await readConfig();
 
   let answers: {
-    projectName: string;
-    projectDescription: string;
+    title: string;
+    description: string;
     authorName: string;
-    authorEmail: string;
-    techStack: string;
+    framework: string;
+    tags: string;
+    aiProvider: string;
+    editor: string;
     outputPath: string;
-    createSession: boolean;
-    sessionTitle?: string;
   };
 
   if (options.yes) {
@@ -45,14 +45,14 @@ export async function initCommand(options: InitOptions): Promise<void> {
     const defaultName = path.basename(cwd);
 
     answers = {
-      projectName: defaultName,
-      projectDescription: '',
+      title: defaultName,
+      description: '',
       authorName: config.defaultAuthor?.name || 'Developer',
-      authorEmail: config.defaultAuthor?.email || '',
-      techStack: '',
+      framework: '',
+      tags: '',
+      aiProvider: 'claude',
+      editor: 'cursor',
       outputPath: options.output || `${defaultName}.buildlog`,
-      createSession: true,
-      sessionTitle: 'Initial Session',
     };
   } else {
     const cwd = process.cwd();
@@ -61,15 +61,15 @@ export async function initCommand(options: InitOptions): Promise<void> {
     answers = await inquirer.prompt<typeof answers>([
       {
         type: 'input',
-        name: 'projectName',
-        message: 'Project name:',
+        name: 'title',
+        message: 'Title:',
         default: defaultName,
-        validate: (input: string) => input.length > 0 || 'Project name is required',
+        validate: (input: string) => input.length > 0 || 'Title is required',
       },
       {
         type: 'input',
-        name: 'projectDescription',
-        message: 'Project description:',
+        name: 'description',
+        message: 'Description:',
         default: '',
       },
       {
@@ -77,18 +77,31 @@ export async function initCommand(options: InitOptions): Promise<void> {
         name: 'authorName',
         message: 'Author name:',
         default: config.defaultAuthor?.name || '',
-        validate: (input: string) => input.length > 0 || 'Author name is required',
+      },
+      {
+        type: 'list',
+        name: 'editor',
+        message: 'Editor:',
+        choices: ['cursor', 'vscode', 'windsurf', 'zed', 'neovim', 'jetbrains', 'openclaw', 'other'],
+        default: 'cursor',
+      },
+      {
+        type: 'list',
+        name: 'aiProvider',
+        message: 'AI Provider:',
+        choices: ['claude', 'gpt', 'copilot', 'gemini', 'other'],
+        default: 'claude',
       },
       {
         type: 'input',
-        name: 'authorEmail',
-        message: 'Author email (optional):',
-        default: config.defaultAuthor?.email || '',
+        name: 'framework',
+        message: 'Framework (e.g., nextjs, react, express):',
+        default: '',
       },
       {
         type: 'input',
-        name: 'techStack',
-        message: 'Tech stack (comma-separated):',
+        name: 'tags',
+        message: 'Tags (comma-separated):',
         default: '',
       },
       {
@@ -96,19 +109,6 @@ export async function initCommand(options: InitOptions): Promise<void> {
         name: 'outputPath',
         message: 'Output file path:',
         default: options.output || `${defaultName}.buildlog`,
-      },
-      {
-        type: 'confirm',
-        name: 'createSession',
-        message: 'Create an initial session?',
-        default: true,
-      },
-      {
-        type: 'input',
-        name: 'sessionTitle',
-        message: 'Session title:',
-        default: 'Initial Session',
-        when: (ans: { createSession: boolean }) => ans.createSession,
       },
     ]);
   }
@@ -134,57 +134,55 @@ export async function initCommand(options: InitOptions): Promise<void> {
 
   const now = new Date().toISOString();
 
-  const author: Author = {
-    name: answers.authorName,
-    ...(answers.authorEmail && { email: answers.authorEmail }),
-  };
+  const author: BuildlogAuthor | undefined = answers.authorName 
+    ? { name: answers.authorName }
+    : undefined;
 
-  const project: Project = {
-    name: answers.projectName,
-    ...(answers.projectDescription && { description: answers.projectDescription }),
-    ...(answers.techStack && {
-      techStack: answers.techStack.split(',').map((s: string) => s.trim()).filter(Boolean),
-    }),
-  };
+  const tags = answers.tags
+    ? answers.tags.split(',').map((s: string) => s.trim()).filter(Boolean)
+    : undefined;
 
-  const sessions: Session[] = [];
-
-  if (answers.createSession) {
-    sessions.push({
+  const buildlog: BuildlogFile = {
+    version: '2.0.0',
+    format: 'slim',
+    metadata: {
       id: uuidv4(),
-      startTime: now,
-      title: answers.sessionTitle,
-      entries: [],
-    });
-  }
-
-  const buildlog: Buildlog = {
-    $schema: 'https://buildlog.ai/schema/v1.json',
-    meta: {
-      version: '1.0.0',
+      title: answers.title,
+      ...(answers.description && { description: answers.description }),
+      ...(author && { author }),
       createdAt: now,
-      updatedAt: now,
-      generator: 'buildlog-cli',
+      durationSeconds: 0,
+      editor: answers.editor as any,
+      aiProvider: answers.aiProvider as any,
+      ...(answers.framework && { framework: answers.framework }),
+      ...(tags && tags.length > 0 && { tags }),
+      replicable: true,
     },
-    project,
-    author,
-    sessions,
+    steps: [],
+    outcome: {
+      status: 'abandoned',
+      summary: 'Recording not yet complete',
+      filesCreated: 0,
+      filesModified: 0,
+      canReplicate: false,
+    },
   };
 
   try {
     await writeBuildlog(outputPath, buildlog);
 
     console.log();
-    success(`Created ${colors.highlight(outputPath)}`);
+    success(`Created ${colors.highlight(outputPath)} (slim format, ${JSON.stringify(buildlog).length} bytes)`);
     console.log();
 
-    keyValue('Project', buildlog.project.name);
-    keyValue('Author', buildlog.author.name);
-    keyValue('Sessions', buildlog.sessions.length.toString());
+    keyValue('Title', buildlog.metadata.title);
+    keyValue('Format', buildlog.format);
+    keyValue('Editor', buildlog.metadata.editor);
+    keyValue('AI', buildlog.metadata.aiProvider);
 
     console.log();
     console.log(colors.muted('Next steps:'));
-    console.log(colors.muted(`  • Open ${outputPath} and add entries to your session`));
+    console.log(colors.muted(`  • Add prompt steps to capture your workflow`));
     console.log(colors.muted('  • Run `buildlog validate` to check your file'));
     console.log(colors.muted('  • Run `buildlog info` to see statistics'));
     console.log();
