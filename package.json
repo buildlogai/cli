@@ -1,0 +1,51 @@
+{
+  "name": "@buildlog/cli",
+  "version": "1.0.0",
+  "description": "CLI tool for creating, validating, exporting, and uploading .buildlog files",
+  "main": "dist/index.js",
+  "bin": {
+    "buildlog": "./dist/index.js"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "start": "node dist/index.js",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "buildlog",
+    "cli",
+    "developer-tools",
+    "documentation",
+    "terminal"
+  ],
+  "author": "",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/buildlog/cli.git"
+  },
+  "homepage": "https://buildlog.ai",
+  "dependencies": {
+    "chalk": "^5.3.0",
+    "commander": "^12.1.0",
+    "inquirer": "^9.2.23",
+    "marked": "^12.0.2",
+    "ora": "^8.0.1",
+    "uuid": "^9.0.1",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/inquirer": "^9.0.7",
+    "@types/node": "^20.14.10",
+    "@types/uuid": "^9.0.8",
+    "typescript": "^5.5.3"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "files": [
+    "dist"
+  ]
+}
